@@ -37,6 +37,7 @@ def embed_question(question: str) -> list[float]:
 def chat(messages: list[dict]) -> str:
     return _post("/api/chat", {
         "model": config.CHAT_MODEL, "messages": messages, "stream": False, "think": False,
-        # Same question, same answer: otherwise two evaluations could not be compared
+        # As repeatable as possible, so that two exams can be compared. Another processor can still
+        # change an answer: one more reason why the exam accepts a small drop.
         "options": {"temperature": 0, "seed": 1, "num_ctx": 4096, "num_predict": 300},
     })["message"]["content"].strip()
