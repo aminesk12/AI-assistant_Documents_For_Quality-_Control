@@ -31,23 +31,27 @@ flowchart LR
 
 ## Exam results
 
-Measured in GitHub Actions on 27 December 2026, with the real models and 181 guides (1,937 passages), without a GPU.
+Measured twice in GitHub Actions on 27 December 2026, with the real models and 181 guides (1,937 passages), without a GPU.
 
 | | Result | Minimum to be published |
 |---|---|---|
 | The right guide is among the passages found | 23 of 25 | 85% |
-| The answer contains the expected fact | 21 of 25 | 75% |
+| The answer contains the expected fact | 21, then 20, of 25 | 75% |
 | Questions outside the guides are refused | 9 of 9 | 85% |
 
-The four failures, because they matter more than the successes:
+The same code gave 21 then 20 correct answers: the seed is fixed, but the model can still write
+differently on another machine. This is why the exam accepts a drop of 10 points before it blocks a version.
+
+The four failures seen in both runs, because they matter more than the successes:
 
 - *"Is an identity card mandatory in France?"* The right guide was not found, and the answer spoke about another
   obligation: coming in person. It is on the wrong subject, with a valid source and no wrong number, so the automatic check let it through.
 - *"I have a cat, can the lease forbid it?"* The answer starts with "Oui" and quotes the rule on dangerous dogs. The guide says the opposite for a cat.
 - *"Is there a fast procedure for an identity card?"* and *"Can my rent go up every six months?"* The answer exists in the guides, and the assistant refused. That is safe, but not useful.
 
-34 questions are enough to notice a broken version, not to promise 84% on every question. I also adjusted the search while looking
-at most of them. Five were added afterwards and all five passed, but five is few.
+34 questions are enough to notice a broken version, not to promise 80% on every question. I also adjusted the search while looking
+at most of them. Five were added afterwards: all five
+passed the first time, four the second (the answer about a lost card left out half of the rule).
 
 ## Run it
 
