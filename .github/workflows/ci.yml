@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 5 * * 1"   # the guides change every day: is the exam still passed?
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: pgvector/pgvector:0.8.1-pg16
+        env: {POSTGRES_USER: assistant, POSTGRES_PASSWORD: assistant, POSTGRES_DB: assistant}
+        ports: ["5434:5432"]
+        options: --health-cmd "pg_isready -U assistant" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -v
+
+  exam:
+    # The real models on the real guides, without a GPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose --profile airflow up -d --build --wait db ollama api airflow
+      - name: Airflow loads the guides, examines and publishes them
+        run: |
+          docker compose exec -T airflow airflow dags list-import-errors
+          docker compose exec -T airflow airflow dags test refresh_guides 2026-12-27 > dag.log 2>&1 || true
+          grep -oE '(ok  |FAIL) \[.*|         .*|  (not found|outdated).*|[0-9]+ passages.*|[a-z_]+ +[0-9.]+%|version [0-9]+ .*|ERROR.*' dag.log | sed 's/ *\[airflow.*//' | grep -v '^ *$' || true
+          grep -q 'is now active' dag.log
+      - name: A question through the API
+        run: |
+          curl -fsS localhost:8004/health; echo
+          curl -fsS localhost:8004/questions -H 'Content-Type: application/json' -d '{"question": "Mon propriétaire peut-il garder un double de mes clés ?"}' | tee answer.json; echo
+          grep -q 'F12244' answer.json
+      - name: A damaged version is refused, and visitors keep the good one
+        run: |
+          if docker compose run --rm api python -m assistant.pipeline sabotage | tee sabotage.log; [ "${PIPESTATUS[0]}" = 0 ]; then echo "the damaged version was accepted"; exit 1; fi
+          grep -q REJECTED sabotage.log
+          curl -fsS localhost:8004/health | grep '"version":1,'
+          docker compose run --rm api python -m assistant.pipeline status
+      - if: failure()
+        run: docker compose logs --tail 40
