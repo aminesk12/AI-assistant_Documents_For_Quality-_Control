@@ -1,6 +1,6 @@
 """Every morning: load the official guides, examine the result, publish it only if it is good."""
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG
@@ -16,7 +16,7 @@ def step(name: str, command: str, **options) -> BashOperator:
 with DAG(
     dag_id="refresh_guides",
     schedule="23 5 * * *",
-    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    start_date=datetime(2026, 1, 1, tzinfo=UTC),
     catchup=False,  # only today's guides exist
     max_active_runs=1,
     tags=["assistant"],

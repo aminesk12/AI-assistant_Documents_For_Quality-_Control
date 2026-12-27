@@ -1,3 +1,6 @@
+# Fixed name: the folder name is not a valid Docker image name
+name: assistant
+
 x-settings: &settings
   DATABASE_URL: postgresql://assistant:assistant@db:5432/assistant
   OLLAMA_URL: http://ollama:11434
