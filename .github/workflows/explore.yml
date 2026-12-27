@@ -2,39 +2,27 @@ name: Explore the data
 on: {push: {branches: [explore-data]}}
 permissions: {contents: read}
 jobs:
-  bench:
+  look:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - run: |
           curl -sSL -o d.zip https://lecomarquage.service-public.gouv.fr/vdd/3.5/part/zip/vosdroits-latest.zip && mkdir x && unzip -qo d.zip -d x
-          for f in F12244 F31629; do echo "XML $f"; cat x/$f.xml; echo; done
-          docker run -d --name ollama -p 11434:11434 ollama/ollama:latest >/dev/null; sleep 5; docker exec ollama ollama --version
-          for m in embeddinggemma bge-m3 ministral-3:3b qwen3.5:4b gemma4:e2b; do timeout 400 docker exec ollama ollama pull $m >/dev/null 2>&1 && echo "pulled $m" || echo "NO $m"; done; docker exec ollama ollama list
-          cat > b.py <<'P'
-          import json,time,urllib.request,xml.etree.ElementTree as E,glob,re
-          U='http://localhost:11434/api/'
-          def post(p,d):
-              r=urllib.request.Request(U+p,json.dumps(d).encode(),{'Content-Type':'application/json'}); return json.load(urllib.request.urlopen(r,timeout=900))
-          def text(f): return re.sub(r'\s+',' ',' '.join(E.parse(f'x/{f}.xml').getroot().find(t) is not None and ' '.join(E.parse(f'x/{f}.xml').getroot().find(t).itertext()) or '' for t in ('Introduction','Texte','ListeSituations'))).strip()
-          docs=[text(f)[:900] for f in ('F12244','F31629','F1168','F31269','F1344','F2449','F19950','F20760')]*4
-          qs=['Mon proprio a gardé une clé de chez moi, il a le droit ?','Je peux ne pas payer le dernier loyer et laisser la caution ?','Quelle est la capitale de l Australie ?','Donne-moi une recette de crêpes']
-          cos=lambda a,b:sum(x*y for x,y in zip(a,b))/(sum(x*x for x in a)*sum(y*y for y in b))**.5
-          for m,qp,dp in (('embeddinggemma','task: search result | query: ','title: none | text: '),('bge-m3','','')):
-              try:
-                  post('embed',{'model':m,'input':['x']}); t=time.time(); D=post('embed',{'model':m,'input':[dp+d for d in docs]})['embeddings']; dt=time.time()-t
-                  Q=post('embed',{'model':m,'input':[qp+q for q in qs]})['embeddings']; print('EMB',m,len(D[0]),'chunks/s',round(len(docs)/dt,1),[[round(cos(q,d),2) for d in D[:8]] for q in Q])
-              except Exception as e: print('ERR',m,e)
-          S="Tu réponds à des questions sur les démarches administratives françaises, uniquement à partir des extraits fournis. Réponds en français, en 1 à 3 phrases simples. Cite l'extrait utilisé avec son numéro entre crochets, par exemple [1]. Si les extraits ne contiennent pas la réponse, réponds exactement : HORS SUJET"
-          C='\n\n'.join(f'[{i+1}] {text(f)[:1100]}' for i,f in enumerate(('F12244','F31629','F31269','F1168')))
-          for m in ('ministral-3:3b','qwen3.5:4b','gemma4:e2b'):
-              for q in qs+["J'ai perdu mes clés en vacances, qui paie le serrurier ?"]:
-                  try:
-                      t=time.time(); r=post('chat',{'model':m,'stream':False,'think':False,'options':{'temperature':0,'seed':1,'num_ctx':4096,'num_predict':220},'messages':[{'role':'system','content':S},{'role':'user','content':f'Extraits :\n{C}\n\nQuestion : {q}'}]})
-                  except Exception as e:
-                      try:
-                          t=time.time(); r=post('chat',{'model':m,'stream':False,'options':{'temperature':0,'seed':1,'num_ctx':4096,'num_predict':220},'messages':[{'role':'system','content':S},{'role':'user','content':f'Extraits :\n{C}\n\nQuestion : {q}'}]})
-                      except Exception as e2: print('ERR',m,e2); break
-                  print('GEN',m,round(time.time()-t,1),'s',r.get('prompt_eval_count'),r.get('eval_count'),'|',q,'->',r['message']['content'].replace('\n',' ')[:420],flush=True)
+          python3 - <<'P'
+          import glob,collections,re,xml.etree.ElementTree as E
+          DC='{http://purl.org/dc/elements/1.1/}'; c=collections.Counter(); n=collections.Counter(); tags=collections.Counter()
+          T={}
+          for f in sorted(glob.glob('x/F*.xml')):
+              r=E.parse(f).getroot(); s=r.find('SousThemePere'); k=(s.get('ID'),s.text) if s is not None else None
+              body=' '.join(' '.join(' '.join(e.itertext()) for e in r.findall(t)) for t in ('Introduction','Texte','ListeSituations'))
+              body=re.sub(r'\s+',' ',body); T[r.get('ID')]=(r.findtext(DC+'title'),body,k)
+              if (r.findtext(DC+'subject') or '').startswith(('Logement','Papiers')): c[k]+=1; n[k]+=len(body)
+              if k and k[0] in ('N289','N103'):
+                  tags.update(ch.tag for ch in r); tags.update('body/'+e.tag for t in ('Texte','ListeSituations') for q in r.findall(t) for e in q.iter())
+          for k,v in c.most_common(40): print('SUB',k,v,n[k])
+          print('TAGS',tags.most_common(70))
+          for k,(t,b,s) in T.items():
+              if s and s[0] in ('N289','N103'): print('DOC',k,len(b),t[:90])
+          for i in 'F1168 F32360 F31269 F1344 F21089 F2693 F31629 F2449 F2889 F21517 F20760 F1703 F10696 F11601 F16872 F1357 F14929 F1220 F1857 F19950 F21246 F14932 F10619 F1311 F31270 F2044 F1759 F18713 F32303 F2103 F1614 F31699'.split():
+              print('TXT',i,T[i][2],'|',T[i][0],'|',T[i][1][:1500])
           P
-          python3 b.py; docker stats --no-stream ollama
