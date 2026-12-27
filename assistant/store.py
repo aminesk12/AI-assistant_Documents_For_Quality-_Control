@@ -81,7 +81,7 @@ def rollback(db: psycopg.Connection) -> int | None:
     return previous
 
 
-def search(db: psycopg.Connection, version: int, question: str, limit: int = 8) -> list[dict]:
+def search(db: psycopg.Connection, version: int, question: str, limit: int = 30) -> list[dict]:
     """Search by meaning and by words, then merge the two rankings.
 
     Meaning finds "caution" when the guide says "dépôt de garantie". Words find exact

@@ -56,6 +56,7 @@ def run_answers(db: psycopg.Connection, version: int, items: list[dict]) -> dict
             refusals.append(ok)
         else:
             ok = state["outcome"] == "answered" and bool(re.search(item["expected"], state["answer"], re.I))
+            ok = ok and not ("wrong" in item and re.search(item["wrong"], state["answer"], re.I))
             correct.append(ok)
         best = max((p["similarity"] for p in state["found"]), default=0)
         print(f"  {'ok  ' if ok else 'FAIL'} [{state['outcome']}, {best:.2f}] {item['question']}\n"
@@ -79,7 +80,8 @@ def verdict(metrics: dict, guides: int, current: dict | None) -> list[str]:
         elif name in before and metrics[name] < before[name] - drop:
             problems.append(f"{name} fell from {before[name]:.0%} to {metrics[name]:.0%}")
     if metrics.get("outdated_questions", 0) > 0.2:
-        problems.append("more than 20% of the test questions no longer match the guides: review them")
+        problems.append(f"{metrics['outdated_questions']:.0%} of the test questions no longer match the guides: "
+                        "loading is broken, or the questions need a review")
     return problems
 
 
@@ -91,8 +93,11 @@ def evaluate(db: psycopg.Connection, version: int) -> tuple[dict, list[str]]:
     for item in old:
         print(f"  outdated test question: {item['question']} ({item['guides'][0]})")
     items = [i for i in items if i not in old]
-    metrics = {"outdated_questions": round(len(old) / len(load()), 3), **run_search(db, version, items)}
+    metrics = {"outdated_questions": round(len(old) / len(load()), 3)}
     problems = verdict(metrics, guides, current)
+    if not problems:
+        metrics |= run_search(db, version, items)
+        problems = verdict(metrics, guides, current)
     if not problems:  # writing answers takes minutes: only when the search is already good
         metrics |= run_answers(db, version, items)
         problems = verdict(metrics, guides, current)

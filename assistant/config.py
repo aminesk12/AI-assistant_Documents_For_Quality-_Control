@@ -13,6 +13,6 @@ TOPICS = [t for t in os.getenv("TOPICS", "N289,N103,N323").split(",") if t]
 
 CHUNK_CHARS = 900
 MAX_CHUNKS_PER_GUIDE = 15
-CHUNKS_IN_PROMPT = 4
+CHUNKS_IN_PROMPT = 6
 # Below this similarity, nothing in the guides is about the question
 MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.35"))

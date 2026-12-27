@@ -42,7 +42,7 @@ jobs:
         run: |
           docker compose exec -T airflow airflow dags list-import-errors
           docker compose exec -T airflow airflow dags test refresh_guides 2026-12-27 > dag.log 2>&1 || true
-          grep -oE '(ok  |FAIL) \[.*|         .*|  (not found|outdated).*|[0-9]+ passages.*|[a-z_]+ +[0-9.]+%|version [0-9]+ .*|ERROR.*' dag.log || true
+          grep -oE '(ok  |FAIL) \[.*|         .*|  (not found|outdated).*|[0-9]+ passages.*|[a-z_]+ +[0-9.]+%|version [0-9]+ .*|ERROR.*' dag.log | sed 's/ *\[airflow.*//' | grep -v '^ *$' || true
           grep -q 'is now active' dag.log
       - name: A question through the API
         run: |

@@ -100,6 +100,14 @@ def test_refresh_publishes_or_refuses(db, embedded, monkeypatch):
     assert store.active(db)["id"] == good
 
 
+def test_a_badly_damaged_version_is_refused_not_a_crash(db, published, monkeypatch):
+    items = [{"question": KEY, "guides": ["F12244"], "expected": "oui", "in_guide": "a sentence that disappeared"}]
+    monkeypatch.setattr(evaluate, "load", lambda: items)
+    broken = store.add_version(db, guides.load(archive(), topics=[]))
+    metrics, problems = evaluate.evaluate(db, broken)
+    assert metrics == {"outdated_questions": 1.0} and "loading is broken" in problems[0]
+
+
 def test_api(db, published, monkeypatch):
     script(monkeypatch, "Oui, il peut conserver un double [1].")
     with TestClient(api.app) as client:
