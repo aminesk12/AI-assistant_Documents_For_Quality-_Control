@@ -9,8 +9,8 @@ jobs:
       - run: |
           curl -sSL -o d.zip https://lecomarquage.service-public.gouv.fr/vdd/3.5/part/zip/vosdroits-latest.zip && mkdir x && unzip -qo d.zip -d x
           for f in F12244 F31629; do echo "XML $f"; cat x/$f.xml; echo; done
-          docker run -d --name o -p 11434:11434 ollama/ollama:latest >/dev/null; sleep 5; docker exec o ollama --version
-          for m in embeddinggemma bge-m3 ministral-3:3b qwen3.5:4b gemma4:e2b; do timeout 400 docker exec o ollama pull $m >/dev/null 2>&1 && echo "pulled $m" || echo "NO $m"; done; docker exec o ollama list
+          docker run -d --name ollama -p 11434:11434 ollama/ollama:latest >/dev/null; sleep 5; docker exec ollama ollama --version
+          for m in embeddinggemma bge-m3 ministral-3:3b qwen3.5:4b gemma4:e2b; do timeout 400 docker exec ollama ollama pull $m >/dev/null 2>&1 && echo "pulled $m" || echo "NO $m"; done; docker exec ollama ollama list
           cat > b.py <<'P'
           import json,time,urllib.request,xml.etree.ElementTree as E,glob,re
           U='http://localhost:11434/api/'
@@ -37,4 +37,4 @@ jobs:
                       except Exception as e2: print('ERR',m,e2); break
                   print('GEN',m,round(time.time()-t,1),'s',r.get('prompt_eval_count'),r.get('eval_count'),'|',q,'->',r['message']['content'].replace('\n',' ')[:420],flush=True)
           P
-          python3 b.py; docker stats --no-stream o
+          python3 b.py; docker stats --no-stream ollama
