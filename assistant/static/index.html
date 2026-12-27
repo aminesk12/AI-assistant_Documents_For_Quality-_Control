@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Assistant Service-Public</title>
+<style>
+:root{color-scheme:light;--ink:#1c1a2e;--soft:#5a5770;--ground:#fff;--field:#ffe9a8;--mark:#c2185b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,sans-serif}
+header{background:var(--field);padding:clamp(28px,6vw,64px) max(5vw,18px)}
+header>*,main,footer{max-width:820px;margin-inline:auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.1;margin-block:0 14px;letter-spacing:-.02em}
+form{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+input{flex:1 1 300px;min-height:54px;padding:0 18px;font:inherit;border:2px solid var(--ink);border-radius:10px;background:#fff}
+button{min-height:44px;padding:8px 18px;font:600 16px/1.2 inherit;font-family:inherit;border:2px solid var(--ink);border-radius:10px;background:none;color:var(--ink);cursor:pointer}
+form button{min-height:54px;background:var(--ink);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.try button{border-width:1px;font-weight:400;font-size:15px;text-align:left}
+main{padding:36px max(5vw,18px)}
+#answer{font-size:21px;line-height:1.5;white-space:pre-line}
+ol{padding-left:26px}li{margin-block:8px}a{color:var(--mark)}small,footer{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:20px}
+footer{padding:0 max(5vw,18px) 40px;font-size:15px}
+</style></head><body>
+<header><h1>Une question sur votre location ou vos papiers ?</h1>
+<p>Les réponses viennent uniquement des fiches officielles de service-public.gouv.fr. Quand elles ne disent rien, l'assistant le dit aussi.</p>
+<form id="form"><input id="q" aria-label="Votre question" maxlength="500" required minlength="3" placeholder="Mon propriétaire peut-il garder une clé ?"><button id="send">Demander</button></form>
+<div class="try" id="try"></div></header>
+<main aria-live="polite" id="main" hidden><p id="answer"></p><ol id="sources"></ol>
+<div class="row" id="opinion" hidden><span>Cette réponse vous aide ?</span><button type="button" value="true">Oui</button><button type="button" value="false">Non</button></div></main>
+<footer id="foot">Assistant automatique : il peut se tromper. Vérifiez sur la fiche officielle avant d'agir.<br><span id="version"></span></footer>
+<script>
+{
+const $ = id => document.getElementById(id); let current;
+for (const text of ["Puis-je payer le dernier loyer avec la caution ?", "Combien coûte le renouvellement d'une carte d'identité ?", "Quelle est la recette des crêpes ?"]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = () => { $('q').value = text; $('form').requestSubmit(); }; $('try').append(b); }
+$('form').onsubmit = async e => {
+  e.preventDefault(); $('main').hidden = false; $('opinion').hidden = true; $('sources').replaceChildren(); $('send').disabled = true;
+  $('answer').textContent = 'Recherche dans les fiches… Sans carte graphique, comptez jusqu’à une minute.';
+  try {
+    const r = await fetch('questions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: $('q').value }) });
+    const d = await r.json(); if (!r.ok) throw Error(typeof d.detail === 'string' ? d.detail : 'Question trop courte ou trop longue.');
+    $('answer').textContent = d.answer; current = d.id; $('opinion').hidden = false;
+    for (const s of d.sources) { const li = document.createElement('li'); li.value = s.number; const a = document.createElement('a'); a.href = s.url; a.textContent = s.title;
+      const w = document.createElement('small'); w.textContent = ` mise à jour le ${s.updated}`; li.append(a, w); $('sources').append(li); }
+  } catch (err) { $('answer').textContent = err.message || 'Le service ne répond pas.'; }
+  $('send').disabled = false; };
+for (const b of $('opinion').querySelectorAll('button')) b.onclick = async () => { await fetch(`questions/${current}/opinion`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ helpful: b.value === 'true' }) }); $('opinion').hidden = true; };
+fetch('health').then(r => r.json()).then(d => { if (d.exam) $('version').textContent = `Version ${d.version}, ${d.guides} fiches. À son examen : ${Math.round(d.exam.correct_answers * 100)} % de réponses correctes. Source : Service-Public.gouv.fr / DILA, Licence Ouverte 2.0.`; });
+}
+</script></body></html>
