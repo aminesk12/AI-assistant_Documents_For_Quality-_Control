@@ -1,0 +1,24 @@
+name: Explore the data
+on: {push: {branches: [explore-data]}}
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          for v in 3.5 3.4; do for f in vosdroits-latest.zip; do curl -sSL -o d-$v.zip -w "$v %{http_code} %{size_download} %{url_effective}\n" https://lecomarquage.service-public.gouv.fr/vdd/$v/part/zip/$f || true; done; done
+          for v in 3.5 3.4; do curl -sSL -o e-$v.zip -w "old host $v %{http_code} %{size_download}\n" https://lecomarquage.service-public.fr/vdd/$v/part/zip/vosdroits-latest.zip || true; done
+          for z in d-3.5.zip e-3.5.zip d-3.4.zip e-3.4.zip; do if unzip -tq $z >/dev/null 2>&1; then mkdir -p x && unzip -qo $z -d x && echo "USING $z" && break; fi; done
+          ls x | wc -l; ls x | sed -E 's/[0-9]+.*//' | sort | uniq -c | head; ls x | grep -v '^[FNR][0-9]' | head -20
+          python3 - <<'P'
+          import glob,collections,xml.etree.ElementTree as E
+          DC='{http://purl.org/dc/elements/1.1/}'
+          rows=[];th=collections.Counter();ty=collections.Counter()
+          for f in sorted(glob.glob('x/F*.xml')):
+              r=E.parse(f).getroot(); t=(r.findtext(DC+'title') or '').strip(); s=(r.findtext(DC+'subject') or ''); ty[r.get('type')]+=1; th[s]+=1; rows.append((r.get('ID'),s,t,len(''.join(r.itertext()))))
+          print(len(rows),ty.most_common(6)); print(th.most_common(30))
+          for r in rows:
+              if any(k in r[1] for k in ('Logement','Travail','Papiers')): print('ROW',r[0],'|',r[1][:12],'|',r[2][:95],'|',r[3])
+          P
+          for f in F1360 F21089 F1169 F1786; do [ -f x/$f.xml ] && head -c 5000 x/$f.xml && echo && echo "-----"; done; free -g | sed -n 2p; nproc
