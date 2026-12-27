@@ -2,23 +2,39 @@ name: Explore the data
 on: {push: {branches: [explore-data]}}
 permissions: {contents: read}
 jobs:
-  look:
+  bench:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - run: |
-          for v in 3.5 3.4; do for f in vosdroits-latest.zip; do curl -sSL -o d-$v.zip -w "$v %{http_code} %{size_download} %{url_effective}\n" https://lecomarquage.service-public.gouv.fr/vdd/$v/part/zip/$f || true; done; done
-          for v in 3.5 3.4; do curl -sSL -o e-$v.zip -w "old host $v %{http_code} %{size_download}\n" https://lecomarquage.service-public.fr/vdd/$v/part/zip/vosdroits-latest.zip || true; done
-          for z in d-3.5.zip e-3.5.zip d-3.4.zip e-3.4.zip; do if unzip -tq $z >/dev/null 2>&1; then mkdir -p x && unzip -qo $z -d x && echo "USING $z" && break; fi; done
-          ls x | wc -l; ls x | sed -E 's/[0-9]+.*//' | sort | uniq -c | head; ls x | grep -v '^[FNR][0-9]' | head -20
-          python3 - <<'P'
-          import glob,collections,xml.etree.ElementTree as E
-          DC='{http://purl.org/dc/elements/1.1/}'
-          rows=[];th=collections.Counter();ty=collections.Counter()
-          for f in sorted(glob.glob('x/F*.xml')):
-              r=E.parse(f).getroot(); t=(r.findtext(DC+'title') or '').strip(); s=(r.findtext(DC+'subject') or ''); ty[r.get('type')]+=1; th[s]+=1; rows.append((r.get('ID'),s,t,len(''.join(r.itertext()))))
-          print(len(rows),ty.most_common(6)); print(th.most_common(30))
-          for r in rows:
-              if any(k in r[1] for k in ('Logement','Travail','Papiers')): print('ROW',r[0],'|',r[1][:12],'|',r[2][:95],'|',r[3])
+          curl -sSL -o d.zip https://lecomarquage.service-public.gouv.fr/vdd/3.5/part/zip/vosdroits-latest.zip && mkdir x && unzip -qo d.zip -d x
+          for f in F12244 F31629; do echo "XML $f"; cat x/$f.xml; echo; done
+          docker run -d --name o -p 11434:11434 ollama/ollama:latest >/dev/null; sleep 5; docker exec o ollama --version
+          for m in embeddinggemma bge-m3 ministral-3:3b qwen3.5:4b gemma4:e2b; do timeout 400 docker exec o ollama pull $m >/dev/null 2>&1 && echo "pulled $m" || echo "NO $m"; done; docker exec o ollama list
+          cat > b.py <<'P'
+          import json,time,urllib.request,xml.etree.ElementTree as E,glob,re
+          U='http://localhost:11434/api/'
+          def post(p,d):
+              r=urllib.request.Request(U+p,json.dumps(d).encode(),{'Content-Type':'application/json'}); return json.load(urllib.request.urlopen(r,timeout=900))
+          def text(f): return re.sub(r'\s+',' ',' '.join(E.parse(f'x/{f}.xml').getroot().find(t) is not None and ' '.join(E.parse(f'x/{f}.xml').getroot().find(t).itertext()) or '' for t in ('Introduction','Texte','ListeSituations'))).strip()
+          docs=[text(f)[:900] for f in ('F12244','F31629','F1168','F31269','F1344','F2449','F19950','F20760')]*4
+          qs=['Mon proprio a gardé une clé de chez moi, il a le droit ?','Je peux ne pas payer le dernier loyer et laisser la caution ?','Quelle est la capitale de l Australie ?','Donne-moi une recette de crêpes']
+          cos=lambda a,b:sum(x*y for x,y in zip(a,b))/(sum(x*x for x in a)*sum(y*y for y in b))**.5
+          for m,qp,dp in (('embeddinggemma','task: search result | query: ','title: none | text: '),('bge-m3','','')):
+              try:
+                  post('embed',{'model':m,'input':['x']}); t=time.time(); D=post('embed',{'model':m,'input':[dp+d for d in docs]})['embeddings']; dt=time.time()-t
+                  Q=post('embed',{'model':m,'input':[qp+q for q in qs]})['embeddings']; print('EMB',m,len(D[0]),'chunks/s',round(len(docs)/dt,1),[[round(cos(q,d),2) for d in D[:8]] for q in Q])
+              except Exception as e: print('ERR',m,e)
+          S="Tu réponds à des questions sur les démarches administratives françaises, uniquement à partir des extraits fournis. Réponds en français, en 1 à 3 phrases simples. Cite l'extrait utilisé avec son numéro entre crochets, par exemple [1]. Si les extraits ne contiennent pas la réponse, réponds exactement : HORS SUJET"
+          C='\n\n'.join(f'[{i+1}] {text(f)[:1100]}' for i,f in enumerate(('F12244','F31629','F31269','F1168')))
+          for m in ('ministral-3:3b','qwen3.5:4b','gemma4:e2b'):
+              for q in qs+["J'ai perdu mes clés en vacances, qui paie le serrurier ?"]:
+                  try:
+                      t=time.time(); r=post('chat',{'model':m,'stream':False,'think':False,'options':{'temperature':0,'seed':1,'num_ctx':4096,'num_predict':220},'messages':[{'role':'system','content':S},{'role':'user','content':f'Extraits :\n{C}\n\nQuestion : {q}'}]})
+                  except Exception as e:
+                      try:
+                          t=time.time(); r=post('chat',{'model':m,'stream':False,'options':{'temperature':0,'seed':1,'num_ctx':4096,'num_predict':220},'messages':[{'role':'system','content':S},{'role':'user','content':f'Extraits :\n{C}\n\nQuestion : {q}'}]})
+                      except Exception as e2: print('ERR',m,e2); break
+                  print('GEN',m,round(time.time()-t,1),'s',r.get('prompt_eval_count'),r.get('eval_count'),'|',q,'->',r['message']['content'].replace('\n',' ')[:420],flush=True)
           P
-          for f in F1360 F21089 F1169 F1786; do [ -f x/$f.xml ] && head -c 5000 x/$f.xml && echo && echo "-----"; done; free -g | sed -n 2p; nproc
+          python3 b.py; docker stats --no-stream o
